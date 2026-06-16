@@ -1,0 +1,19 @@
+姓名：李华伟
+邮箱：lihuawei@example.com
+电话：13800000000
+
+教育背景：
+南京工业职业技术大学 | 网络工程技术 | 本科 | 2022-2026
+
+技能：
+Python, Flask, PyTorch, scikit-learn, pandas, NumPy, Vue 3, Bootstrap, ECharts, SQLite, Git, Linux, 机器学习, 深度学习, 数据分析
+
+项目经历：
+1. AI智能求职助手 - 基于Flask+Vue3的智能求职平台，集成DeepSeek API实现简历解析与求职信生成，TF-IDF+Jaccard混合匹配算法
+2. 网络入侵检测系统 - CIC-IDS-2017数据集219万条流量记录，PyTorch搭建CNN-1D/LSTM/AE三种深度学习模型，超参数敏感性分析
+
+实习经历：
+无
+
+求职意向：Python后端开发
+期望城市：南京

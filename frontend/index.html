@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>智聘未来 - AI智能求职助手</title>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 1100px; margin: 40px auto; padding: 0 16px; }
+    .card { border: 1px solid #ddd; border-radius: 12px; padding: 16px; margin: 16px 0; }
+    .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    button { padding: 10px 14px; border-radius: 10px; border: 1px solid #333; cursor: pointer; background: #2563eb; color: #fff; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.secondary { background: #fff; color: #333; }
+    input[type="file"], select, input[type="text"] { padding: 8px; border-radius: 6px; border: 1px solid #ccc; }
+    .muted { color: #666; font-size: 14px; }
+    .ok { color: #0a7; font-weight: 600; }
+    .bad { color: #c33; font-weight: 600; }
+    .score { font-size: 24px; font-weight: 700; color: #2563eb; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+    th { background: #f7f7f7; }
+    .pipeline { display: flex; gap: 16px; margin: 16px 0; }
+    .step { flex: 1; padding: 12px; border-radius: 10px; background: #f7f7f7; text-align: center; }
+    .step.active { background: #dbeafe; border: 2px solid #2563eb; }
+    .step.done { background: #dcfce7; border: 2px solid #16a34a; }
+    .tag { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; background: #e5e7eb; margin: 2px; }
+    .tag.match { background: #bbf7d0; color: #166534; }
+    .tag.miss { background: #fecaca; color: #991b1b; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } .pipeline { flex-direction: column; } }
+  </style>
+</head>
+<body>
+<div id="app">
+  <h1>智聘未来 - AI智能求职助手</h1>
+  <p class="muted">上传简历 → 智能匹配岗位 → 一键生成投递材料</p>
+
+  <!-- 三步流程指示器 -->
+  <div class="pipeline">
+    <div :class="['step', step >= 1 ? 'done' : '']">
+      <div style="font-size:28px;">1</div>
+      <b>上传简历</b>
+      <p class="muted">解析结构化信息</p>
+    </div>
+    <div :class="['step', step >= 2 ? 'done' : '', step === 2 ? 'active' : '']">
+      <div style="font-size:28px;">2</div>
+      <b>岗位匹配</b>
+      <p class="muted">智能推荐最适合的岗位</p>
+    </div>
+    <div :class="['step', step >= 3 ? 'done' : '', step === 3 ? 'active' : '']">
+      <div style="font-size:28px;">3</div>
+      <b>材料生成</b>
+      <p class="muted">定制简历 + 求职信</p>
+    </div>
+  </div>
+
+  <!-- Step 1: 简历上传 & 解析 -->
+  <div class="card" v-show="step === 1">
+    <h2>上传简历</h2>
+    <div class="row">
+      <input type="file" @change="handleFile" accept=".pdf,.docx,.txt" />
+      <button @click="parseResume" :disabled="!file">解析简历</button>
+    </div>
+    <p>{{ status }}</p>
+
+    <div v-if="resume" style="margin-top: 12px;">
+      <h3>解析结果</h3>
+      <div class="grid-2">
+        <div>
+          <p><b>姓名：</b>{{ resume.name || '未识别' }}</p>
+          <p><b>邮箱：</b>{{ resume.email || '未识别' }}</p>
+          <p><b>手机：</b>{{ resume.phone || '未识别' }}</p>
+        </div>
+        <div>
+          <p><b>求职意向：</b>{{ resume.target_job || '未识别' }}</p>
+          <p><b>期望城市：</b>{{ resume.target_city || '未识别' }}</p>
+        </div>
+      </div>
+      <p><b>技能标签：</b>
+        <span class="tag" v-for="s in resume.skills" :key="s">{{ s }}</span>
+      </p>
+      <p v-if="resume.education && resume.education.length">
+        <b>教育背景：</b>
+        {{ resume.education[0].school }} | {{ resume.education[0].major }} | {{ resume.education[0].degree }}
+      </p>
+      <p v-if="resume.summary"><b>核心优势：</b>{{ resume.summary }}</p>
+      <button @click="step = 2">下一步：匹配岗位</button>
+    </div>
+  </div>
+
+  <!-- Step 2: 岗位匹配 -->
+  <div class="card" v-show="step === 2">
+    <h2>智能岗位匹配</h2>
+    <div class="row">
+      <button @click="matchJobs" :disabled="matching" class="secondary">开始匹配</button>
+      <span v-if="matching" class="muted">匹配中...</span>
+    </div>
+
+    <div v-if="matchResult" style="margin-top:12px;">
+      <p>共匹配 <b>{{ matchResult.matched.length }}</b> 个岗位（来自 {{ matchResult.total_jobs }} 个岗位库）</p>
+
+      <table>
+        <thead>
+          <tr>
+            <th>排名</th>
+            <th>岗位</th>
+            <th>公司</th>
+            <th>城市</th>
+            <th>薪资</th>
+            <th>匹配度</th>
+            <th>技能匹配</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="(item, idx) in matchResult.matched" :key="item.job.id">
+            <td>{{ idx + 1 }}</td>
+            <td>{{ item.job.title }}</td>
+            <td>{{ item.job.company }}</td>
+            <td>{{ item.job.city }}</td>
+            <td>{{ item.job.salary }}</td>
+            <td><span class="score">{{ (item.score * 100).toFixed(1) }}%</span></td>
+            <td>
+              <span class="tag match" v-for="s in item.skill_overlap" :key="s">{{ s }}</span>
+            </td>
+            <td>
+              <button @click="selectJob(item)" style="font-size:12px;">生成材料</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div id="matchChart" style="width:100%;height:320px;margin-top:16px;"></div>
+    </div>
+  </div>
+
+  <!-- Step 3: 材料生成 -->
+  <div class="card" v-show="step === 3">
+    <h2>投递材料生成</h2>
+    <div v-if="selectedJob">
+      <p><b>目标岗位：</b>{{ selectedJob.job.title }} @ {{ selectedJob.job.company }} | 匹配度: {{ (selectedJob.score * 100).toFixed(1) }}%</p>
+      <div class="row">
+        <button @click="generatePackage" :disabled="generating">{{ generating ? '生成中...' : '一键生成投递材料包' }}</button>
+        <button @click="step = 2" class="secondary">返回重新选岗</button>
+      </div>
+    </div>
+
+    <div v-if="tailoredResume" style="margin-top:12px;">
+      <h3>定制简历</h3>
+      <pre style="background:#f7f7f7;padding:16px;border-radius:10px;overflow:auto;max-height:400px;">{{ tailoredResume }}</pre>
+    </div>
+
+    <div v-if="coverLetter" style="margin-top:12px;">
+      <h3>求职信</h3>
+      <pre style="background:#f7f7f7;padding:16px;border-radius:10px;overflow:auto;max-height:400px;">{{ coverLetter }}</pre>
+    </div>
+
+    <div v-if="tailoredResume && coverLetter" style="margin-top:12px;">
+      <button @click="downloadPackage">下载材料包（TXT）</button>
+      <button @click="reset" class="secondary" style="margin-left:8px;">重新开始</button>
+    </div>
+  </div>
+
+  <!-- 错误提示 -->
+  <div class="card" v-if="error" style="background:#fef2f2;border-color:#fca5a5;">
+    <p class="bad">{{ error }}</p>
+    <button @click="error = null" class="secondary">关闭</button>
+  </div>
+</div>
+
+<script>
+const { createApp } = Vue;
+const API_BASE = "http://localhost:5000";
+
+createApp({
+  data() {
+    return {
+      step: 1,
+      file: null,
+      status: "",
+      error: null,
+      resume: null,
+      matchResult: null,
+      matching: false,
+      selectedJob: null,
+      generating: false,
+      tailoredResume: "",
+      coverLetter: "",
+    };
+  },
+  methods: {
+    handleFile(e) { this.file = e.target.files[0]; },
+
+    async parseResume() {
+      if (!this.file) return;
+      this.status = "解析中...";
+      this.error = null;
+      const form = new FormData();
+      form.append("file", this.file);
+      try {
+        const resp = await fetch(API_BASE + "/api/resume/parse", { method: "POST", body: form });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || "解析失败");
+        this.resume = data;
+        this.status = "解析完成";
+      } catch (e) {
+        this.error = "简历解析失败: " + e.message;
+        this.status = "";
+      }
+    },
+
+    async matchJobs() {
+      if (!this.resume) return;
+      this.matching = true;
+      this.error = null;
+      try {
+        const resp = await fetch(API_BASE + "/api/jobs/match?top_k=10", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ resume: this.resume })
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || "匹配失败");
+        this.matchResult = data;
+        this.step = 2;
+        this.$nextTick(() => this.drawMatchChart());
+      } catch (e) {
+        this.error = "岗位匹配失败: " + e.message;
+      } finally {
+        this.matching = false;
+      }
+    },
+
+    selectJob(item) {
+      this.selectedJob = item;
+      this.step = 3;
+    },
+
+    async generatePackage() {
+      if (!this.selectedJob) return;
+      this.generating = true;
+      this.error = null;
+      try {
+        const payload = {
+          resume: this.resume,
+          job: this.selectedJob.job
+        };
+        const resp = await fetch(API_BASE + "/api/materials/package", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || "生成失败");
+        this.tailoredResume = data.tailored_resume?.tailored_resume || "";
+        this.coverLetter = data.cover_letter?.cover_letter || "";
+      } catch (e) {
+        this.error = "材料生成失败: " + e.message;
+      } finally {
+        this.generating = false;
+      }
+    },
+
+    downloadPackage() {
+      const text = [
+        "=== 智聘未来 AI智能求职助手 - 投递材料包 ===",
+        "",
+        "目标岗位: " + (this.selectedJob?.job.title || ""),
+        "公司: " + (this.selectedJob?.job.company || ""),
+        "",
+        "=== 定制简历 ===",
+        this.tailoredResume,
+        "",
+        "=== 求职信 ===",
+        this.coverLetter,
+      ].join("\n");
+      const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "投递材料包.txt";
+      a.click();
+    },
+
+    reset() {
+      this.step = 1;
+      this.file = null;
+      this.status = "";
+      this.resume = null;
+      this.matchResult = null;
+      this.selectedJob = null;
+      this.tailoredResume = "";
+      this.coverLetter = "";
+      this.error = null;
+    },
+
+    drawMatchChart() {
+      if (!this.matchResult || typeof echarts === "undefined") return;
+      const dom = document.getElementById("matchChart");
+      if (!dom) return;
+      const chart = echarts.init(dom);
+      const names = this.matchResult.matched.map(m => m.job.title.substring(0, 12));
+      const scores = this.matchResult.matched.map(m => +(m.score * 100).toFixed(1));
+      chart.setOption({
+        title: { text: "岗位匹配度排名" },
+        tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+        xAxis: { type: "category", data: names },
+        yAxis: { type: "value", name: "匹配度 (%)", max: 100 },
+        series: [{
+          type: "bar",
+          data: scores,
+          label: { show: true, position: "top", formatter: "{c}%" },
+          itemStyle: { color: "#2563eb" }
+        }]
+      });
+    }
+  }
+}).mount("#app");
+</script>
+</body>
+</html>
